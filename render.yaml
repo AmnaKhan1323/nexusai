@@ -1,0 +1,49 @@
+# NexusAI backend — Render free-tier blueprint.
+# Frontend deploys separately on Vercel (root directory: frontend,
+# env NEXT_PUBLIC_API_URL=https://<this-service>.onrender.com).
+# Secrets (sync: false) are entered in the Render dashboard only —
+# never commit real keys.
+services:
+  - type: web
+    name: nexusai-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      # Free-tier providers (Ollama cannot run on Render free):
+      - key: LLM_PROVIDER
+        value: groq
+      - key: LLM_MODEL
+        value: llama-3.3-70b-versatile
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: GEMINI_EMBEDDING_MODEL
+        value: text-embedding-004
+      # Ephemeral disk on free tier: vectors/uploads reset on restart,
+      # which is why the sample doc re-seeds on startup.
+      - key: CHROMA_PERSIST_DIR
+        value: /tmp/chroma_data
+      - key: UPLOAD_DIR
+        value: /tmp/uploads
+      - key: SEED_SAMPLE_DOC
+        value: "true"
+      - key: MAX_FILE_SIZE_MB
+        value: "10"
+      # Set in the Render dashboard (sync: false = prompt on blueprint deploy):
+      - key: DATABASE_URL # Neon free Postgres connection string
+        sync: false
+      - key: CORS_ORIGINS # Vercel frontend origin, e.g. https://nexusai.vercel.app
+        sync: false
+      - key: GROQ_API_KEY # free key from https://console.groq.com/keys
+        sync: false
+      - key: GEMINI_API_KEY # free key from https://aistudio.google.com/apikey
+        sync: false

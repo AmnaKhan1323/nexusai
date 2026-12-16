@@ -58,6 +58,9 @@ docker-compose.override.yml
 # Uploads
 # ========================
 uploads/
+chroma_data/
+backend/chroma_data/
+backend/uploads/
 *.pdf
 *.docx
 

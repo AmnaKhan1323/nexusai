@@ -1,12 +1,19 @@
 """
 NexusAI — RAG Service
-Full Retrieval-Augmented Generation pipeline using Ollama (100% FREE):
-Query → Embed → Search ChromaDB → Context → Ollama LLM → Citations
+Full Retrieval-Augmented Generation pipeline:
+Query → Embed → Search ChromaDB → Context → LLM → Citations
+
+LLM provider is env-driven (LLM_PROVIDER):
+  - "ollama" (default): local Ollama, fully free/offline
+  - "groq": Groq free-tier API (OpenAI-compatible) for cloud demos where
+    Ollama cannot run. Requires GROQ_API_KEY; set LLM_MODEL to a Groq model
+    such as llama-3.3-70b-versatile.
 """
 
 import logging
 from typing import Any, Dict, List
 
+import httpx
 import ollama as ollama_client
 
 from config import settings
@@ -36,12 +43,17 @@ FORMATTING:
 
 
 class RAGService:
-    """Orchestrates the full RAG pipeline for question answering using Ollama (free)."""
+    """Orchestrates the full RAG pipeline for question answering."""
 
     def __init__(self):
         self.embedding_service = EmbeddingService()
         self.vector_store = VectorStoreService()
+        self.provider = (settings.llm_provider or "ollama").strip().lower()
         self.model = settings.llm_model
+        # "llama3" is the Ollama default and not a Groq model id; fall back to
+        # a sensible free Groq model if LLM_MODEL was not set for Groq.
+        if self.provider == "groq" and self.model in ("llama3", "llama3:latest"):
+            self.model = "llama-3.3-70b-versatile"
         self.max_context_tokens = settings.max_context_tokens
         self.temperature = settings.temperature
 
@@ -65,7 +77,7 @@ class RAGService:
 
         # Step 1: Embed the query
         query_embedding = self.embedding_service.generate_embedding(question)
-        logger.info("✅ Query embedded via Ollama")
+        logger.info(f"✅ Query embedded via {self.embedding_service.provider}")
 
         # Step 2: Search ChromaDB for relevant chunks
         search_results = self.vector_store.search(
@@ -94,9 +106,9 @@ class RAGService:
         context_text = self._format_context(context_chunks)
         user_prompt = self._build_user_prompt(question, context_text)
 
-        # Step 5: Call Ollama LLM
+        # Step 5: Call LLM (Ollama locally, Groq on the free-tier demo)
         answer, tokens_used = self._call_llm(user_prompt)
-        logger.info(f"✅ Ollama response generated ({tokens_used} tokens)")
+        logger.info(f"✅ {self.provider} response generated ({tokens_used} tokens)")
 
         # Step 6: Extract citations
         citations = self._extract_citations(search_results, context_chunks)
@@ -160,41 +172,80 @@ class RAGService:
         )
 
     def _call_llm(self, user_prompt: str) -> tuple:
-        """Call Ollama local LLM with the system and user prompts.
+        """Call the configured LLM provider with system + user prompts.
 
         Returns:
             Tuple of (answer_text, tokens_used).
         """
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ]
+        if self.provider == "groq":
+            return self._call_groq(messages)
+        if self.provider != "ollama":
+            raise RuntimeError(
+                f"Unknown LLM_PROVIDER '{self.provider}'. Use 'ollama' or 'groq'."
+            )
+        return self._call_ollama(messages)
+
+    def _call_ollama(self, messages: List[Dict[str, str]]) -> tuple:
         try:
             response = ollama_client.chat(
                 model=self.model,
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": user_prompt},
-                ],
+                messages=messages,
                 options={
                     "temperature": self.temperature,
                     "num_predict": 1500,
                     "top_p": 0.95,
                 },
             )
-
             answer = response["message"]["content"].strip()
-
-            # Ollama provides token counts in the response
             tokens_used = (
                 response.get("eval_count", 0)
                 + response.get("prompt_eval_count", 0)
             )
-
             return answer, tokens_used
-
         except Exception as e:
-            logger.error(f"❌ Ollama LLM call failed: {str(e)}")
+            logger.error(f"❌ Ollama LLM call failed: {e}")
             raise RuntimeError(
-                f"LLM generation failed: {str(e)}. "
+                f"LLM generation failed: {e}. "
                 f"Make sure Ollama is running (ollama serve) and model '{self.model}' is pulled (ollama pull {self.model})."
             )
+
+    def _call_groq(self, messages: List[Dict[str, str]]) -> tuple:
+        if not settings.groq_api_key:
+            raise RuntimeError(
+                "LLM generation failed: LLM_PROVIDER=groq but GROQ_API_KEY is not set. "
+                "Create a free key at https://console.groq.com/keys and set "
+                "GROQ_API_KEY in the environment (never hardcode it)."
+            )
+        try:
+            with httpx.Client(timeout=60.0) as client:
+                resp = client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {settings.groq_api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": self.model,
+                        "messages": messages,
+                        "temperature": self.temperature,
+                        "max_tokens": 1500,
+                        "top_p": 0.95,
+                    },
+                )
+                resp.raise_for_status()
+                data = resp.json()
+            answer = data["choices"][0]["message"]["content"].strip()
+            tokens_used = (data.get("usage") or {}).get("total_tokens", 0)
+            return answer, tokens_used
+        except RuntimeError:
+            raise
+        except Exception as e:
+            logger.error(f"❌ Groq LLM call failed: {e}")
+            raise RuntimeError(f"LLM generation failed: {e}")
 
     def _extract_citations(
         self,

@@ -1,10 +1,17 @@
 """
 NexusAI — Configuration Management
 Loads settings from environment variables with validation.
-Fully free: uses Ollama (local LLM) + ChromaDB (local vector DB).
+
+Providers are env-driven so the same code runs fully locally (Ollama) or on a
+free-tier cloud demo (Groq for chat + Gemini for embeddings):
+
+    LLM_PROVIDER=ollama|groq          (default: ollama)
+    EMBEDDING_PROVIDER=ollama|gemini  (default: ollama)
+
+API keys are read from the environment only — never hardcode them.
 """
 
-from typing import List
+from typing import List, Optional
 from pydantic_settings import BaseSettings
 from pydantic import Field
 
@@ -12,7 +19,19 @@ from pydantic import Field
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
-    # Ollama (Free, local LLM)
+    # LLM provider: "ollama" (local, default) or "groq" (free-tier cloud demo)
+    llm_provider: str = Field(default="ollama", env="LLM_PROVIDER")
+    groq_api_key: Optional[str] = Field(default=None, env="GROQ_API_KEY")
+
+    # Embedding provider: "ollama" (local, default) or "gemini" (free-tier cloud demo)
+    embedding_provider: str = Field(default="ollama", env="EMBEDDING_PROVIDER")
+    gemini_api_key: Optional[str] = Field(default=None, env="GEMINI_API_KEY")
+    gemini_embedding_model: str = Field(
+        default="text-embedding-004", env="GEMINI_EMBEDDING_MODEL"
+    )
+
+    # Ollama (Free, local LLM) + model names.
+    # For Groq set LLM_MODEL to a Groq model, e.g. llama-3.3-70b-versatile.
     ollama_base_url: str = Field(default="http://localhost:11434", env="OLLAMA_BASE_URL")
     llm_model: str = Field(default="llama3", env="LLM_MODEL")
     embedding_model: str = Field(default="nomic-embed-text", env="EMBEDDING_MODEL")
@@ -27,18 +46,24 @@ class Settings(BaseSettings):
         env="DATABASE_URL",
     )
 
-    # Redis
+    # Redis (legacy config only — ingestion is synchronous; not used at runtime)
     redis_url: str = Field(default="redis://localhost:6379/0", env="REDIS_URL")
 
     # App
     app_env: str = Field(default="development", env="APP_ENV")
     app_debug: bool = Field(default=True, env="APP_DEBUG")
+    # Render (and most PaaS) inject PORT; the uvicorn start command also uses $PORT.
+    port: int = Field(default=8000, env="PORT")
     cors_origins: str = Field(
         default="http://localhost:3000,http://127.0.0.1:3000",
         env="CORS_ORIGINS",
     )
     upload_dir: str = Field(default="./uploads", env="UPLOAD_DIR")
     max_file_size_mb: int = Field(default=50, env="MAX_FILE_SIZE_MB")
+
+    # Seed one sample document on startup (demo mode). Only seeds when the
+    # documents table is empty; failures are logged, never fatal.
+    seed_sample_doc: bool = Field(default=False, env="SEED_SAMPLE_DOC")
 
     # Chunking
     chunk_size: int = Field(default=512, env="CHUNK_SIZE")
@@ -50,7 +75,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",")]
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     class Config:
         env_file = ".env"

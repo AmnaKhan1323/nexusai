@@ -27,6 +27,12 @@
 
 ---
 
+## 🚀 Live Demo
+
+**Live demo:** _URL TBD_ (frontend on Vercel, backend on Render — link will be added once deployed).
+
+The hosted demo runs entirely on free tiers: the Next.js frontend on Vercel, the FastAPI backend on Render, PostgreSQL on Neon, and — since Ollama can't run on a free cloud instance — the LLM/embedding providers are swapped via environment variables (`LLM_PROVIDER=groq`, `EMBEDDING_PROVIDER=gemini`) to Groq's free API for chat and Gemini's free embeddings API. Locally, everything still runs 100% free and offline with Ollama, exactly as described below. A sample document is auto-seeded on demo startup (`SEED_SAMPLE_DOC=true`) so Q&A works immediately; note the free backend sleeps when idle, so the first request may take up to a minute, and uploaded documents reset on restart.
+
 ## 📸 Screenshots
 
 <div align="center">

@@ -3,6 +3,7 @@ NexusAI — Document Intelligence Platform
 FastAPI Application Entry Point
 """
 
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -30,6 +31,19 @@ async def lifespan(app: FastAPI):
     os.makedirs(settings.upload_dir, exist_ok=True)
     logger.info("✅ Database tables created")
     logger.info(f"📂 Upload directory: {settings.upload_dir}")
+    logger.info(
+        f"🤖 Providers: LLM={settings.llm_provider} ({settings.llm_model}), "
+        f"embeddings={settings.embedding_provider}"
+    )
+    if settings.seed_sample_doc:
+        # Demo mode: seed one sample doc so Q&A works immediately.
+        # Failures (e.g. missing API key) are logged, never fatal.
+        try:
+            from services.sample_seed import seed_sample_document
+
+            await asyncio.to_thread(seed_sample_document)
+        except Exception as e:
+            logger.warning(f"⚠️ Sample document seeding failed (continuing): {e}")
     yield
     logger.info("🛑 Shutting down NexusAI Backend...")
 
@@ -68,3 +82,10 @@ async def root():
 @app.get("/health", tags=["Health"])
 async def health_check():
     return {"status": "healthy", "service": "nexusai-backend"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    # PORT is injected by Render/most PaaS; defaults to 8000 locally.
+    uvicorn.run(app, host="0.0.0.0", port=settings.port)
