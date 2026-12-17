@@ -63,7 +63,7 @@ class RAGService:
         self,
         question: str,
         top_k: int = 5,
-        score_threshold: float = 0.7,
+        score_threshold: float = 0.3,
     ) -> Dict[str, Any]:
         """Execute the full RAG pipeline.
 

@@ -84,9 +84,10 @@ def seed_sample_document() -> bool:
 
     db = SessionLocal()
     try:
-        if db.query(Document).count() > 0:
-            logger.info("🌱 SEED_SAMPLE_DOC on, but documents already exist — skipping seed")
-            return False
+        sample_exists = db.query(Document).filter(Document.id == SAMPLE_DOC_ID).count() > 0
+        # Render free disk is ephemeral: Chroma vectors vanish on restart while
+        # Postgres rows persist. Always re-upsert sample vectors (idempotent,
+        # deterministic ids) so demo Q&A survives restarts.
 
         # Smaller chunks than the upload default so demo citations are focused.
         chunks = ChunkingService(
@@ -113,6 +114,9 @@ def seed_sample_document() -> bool:
         ]
         VectorStoreService().upsert_vectors(vectors)
 
+        if sample_exists:
+            logger.info("🌱 Re-upserted sample vectors after restart")
+            return True
         doc = Document(
             id=SAMPLE_DOC_ID,
             filename=SAMPLE_FILENAME,

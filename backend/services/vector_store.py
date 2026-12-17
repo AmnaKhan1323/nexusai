@@ -106,7 +106,7 @@ class VectorStoreService:
         self,
         query_vector: List[float],
         top_k: int = 5,
-        score_threshold: float = 0.7,
+        score_threshold: float = 0.3,
         filter_dict: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """Search for similar vectors in ChromaDB.
