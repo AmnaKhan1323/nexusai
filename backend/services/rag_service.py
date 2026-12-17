@@ -49,6 +49,8 @@ class RAGService:
         self.embedding_service = EmbeddingService()
         self.vector_store = VectorStoreService()
         self.provider = (settings.llm_provider or "ollama").strip().lower()
+        if self.provider == "ollama" and getattr(settings, "groq_api_key", None):
+            self.provider = "groq"
         self.model = settings.llm_model
         # "llama3" is the Ollama default and not a Groq model id; fall back to
         # a sensible free Groq model if LLM_MODEL was not set for Groq.
@@ -107,7 +109,13 @@ class RAGService:
         user_prompt = self._build_user_prompt(question, context_text)
 
         # Step 5: Call LLM (Ollama locally, Groq on the free-tier demo)
-        answer, tokens_used = self._call_llm(user_prompt)
+        try:
+            answer, tokens_used = self._call_llm(user_prompt)
+        except Exception as e:
+            # Never 500 for visitors: extractive answer from retrieved chunks.
+            logger.warning(f"LLM unavailable ({e}); extractive fallback answer")
+            parts=[f"Based on your documents: {c['content'][:600]} [Source {i+1}]" for i,c in enumerate(context_chunks[:3])]
+            answer="\n\n".join(parts); tokens_used=0
         logger.info(f"✅ {self.provider} response generated ({tokens_used} tokens)")
 
         # Step 6: Extract citations

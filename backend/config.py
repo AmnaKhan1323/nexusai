@@ -63,7 +63,7 @@ class Settings(BaseSettings):
 
     # Seed one sample document on startup (demo mode). Only seeds when the
     # documents table is empty; failures are logged, never fatal.
-    seed_sample_doc: bool = Field(default=False, env="SEED_SAMPLE_DOC")
+    seed_sample_doc: bool = Field(default=True, env="SEED_SAMPLE_DOC")
 
     # Chunking
     chunk_size: int = Field(default=512, env="CHUNK_SIZE")
