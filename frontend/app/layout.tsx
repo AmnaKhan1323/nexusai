@@ -18,6 +18,21 @@ export const metadata: Metadata = {
     "NLP",
   ],
   authors: [{ name: "Amna Khan" }],
+  metadataBase: new URL("https://nexusai-seven-peach.vercel.app"),
+  openGraph: {
+    title: "NexusAI — Document Intelligence Platform",
+    description: "AI-powered document Q&A with RAG and citation-backed answers.",
+    url: "https://nexusai-seven-peach.vercel.app",
+    siteName: "NexusAI",
+    type: "website",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "NexusAI preview" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "NexusAI — Document Intelligence Platform",
+    description: "AI-powered document Q&A with RAG and citation-backed answers.",
+    images: ["/og.png"],
+  },
 };
 
 export default function RootLayout({
