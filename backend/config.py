@@ -31,7 +31,8 @@ class Settings(BaseSettings):
     )
 
     # Ollama (Free, local LLM) + model names.
-    # For Groq set LLM_MODEL to a Groq model, e.g. llama-3.3-70b-versatile.
+    # For Groq set LLM_MODEL to a current Groq model, e.g. openai/gpt-oss-120b
+    # (llama-3.3-70b-versatile was retired 2026-08-16 and is auto-remapped).
     ollama_base_url: str = Field(default="http://localhost:11434", env="OLLAMA_BASE_URL")
     llm_model: str = Field(default="llama3", env="LLM_MODEL")
     embedding_model: str = Field(default="nomic-embed-text", env="EMBEDDING_MODEL")

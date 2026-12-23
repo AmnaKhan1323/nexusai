@@ -6,8 +6,10 @@ Query → Embed → Search ChromaDB → Context → LLM → Citations
 LLM provider is env-driven (LLM_PROVIDER):
   - "ollama" (default): local Ollama, fully free/offline
   - "groq": Groq free-tier API (OpenAI-compatible) for cloud demos where
-    Ollama cannot run. Requires GROQ_API_KEY; set LLM_MODEL to a Groq model
-    such as llama-3.3-70b-versatile.
+    Ollama cannot run. Requires GROQ_API_KEY; set LLM_MODEL to a current Groq
+    model such as openai/gpt-oss-120b. Retired Groq model ids left over in
+    old deployments' env vars are remapped automatically (see
+    RETIRED_GROQ_MODELS) so a stale LLM_MODEL cannot silently break chat.
 """
 
 import logging
@@ -22,6 +24,44 @@ from services.vector_store import VectorStoreService
 from utils.helpers import count_tokens, truncate_text
 
 logger = logging.getLogger("nexusai.rag")
+
+# Current default Groq chat model. llama-3.3-70b-versatile was shut down for
+# free/developer tiers on 2026-08-16; Groq's recommended replacement is
+# openai/gpt-oss-120b (https://console.groq.com/docs/deprecations).
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+
+# Retired / non-Groq model ids -> current replacement. Applied whenever the
+# provider is Groq, so an old LLM_MODEL env var on the host (e.g. Render)
+# keeps working after a model retirement instead of failing every chat call
+# and silently degrading to extractive answers with tokens_used=0.
+RETIRED_GROQ_MODELS = {
+    "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
+    "llama-3.1-8b-instant": "openai/gpt-oss-20b",
+    # Ollama defaults are not Groq model ids.
+    "llama3": DEFAULT_GROQ_MODEL,
+    "llama3:latest": DEFAULT_GROQ_MODEL,
+    "": DEFAULT_GROQ_MODEL,
+}
+
+
+def resolve_llm_config(provider=None, model=None):
+    """Resolve the effective (provider, model) from settings/env values.
+
+    Mirrors RAGService's rules without constructing services, so startup
+    logs and /health report the model that will actually be called:
+    - provider "ollama" with a Groq key present auto-switches to Groq
+      (free-tier demo hosts set the key but may not set LLM_PROVIDER);
+    - retired Groq model ids are remapped to their replacements.
+    """
+    provider = (provider if provider is not None else settings.llm_provider) or "ollama"
+    provider = provider.strip().lower()
+    if provider == "ollama" and getattr(settings, "groq_api_key", None):
+        provider = "groq"
+    model = (model if model is not None else settings.llm_model) or ""
+    model = model.strip()
+    if provider == "groq":
+        model = RETIRED_GROQ_MODELS.get(model, model)
+    return provider, model
 
 SYSTEM_PROMPT = """You are NexusAI, an advanced document intelligence assistant. Your role is to provide accurate, well-structured answers based ONLY on the provided document context.
 
@@ -48,14 +88,13 @@ class RAGService:
     def __init__(self):
         self.embedding_service = EmbeddingService()
         self.vector_store = VectorStoreService()
-        self.provider = (settings.llm_provider or "ollama").strip().lower()
-        if self.provider == "ollama" and getattr(settings, "groq_api_key", None):
-            self.provider = "groq"
-        self.model = settings.llm_model
-        # "llama3" is the Ollama default and not a Groq model id; fall back to
-        # a sensible free Groq model if LLM_MODEL was not set for Groq.
-        if self.provider == "groq" and self.model in ("llama3", "llama3:latest"):
-            self.model = "llama-3.3-70b-versatile"
+        configured_model = (settings.llm_model or "").strip()
+        self.provider, self.model = resolve_llm_config()
+        if self.provider == "groq" and self.model != configured_model:
+            logger.warning(
+                f"LLM_MODEL={configured_model!r} is retired/not a Groq model; "
+                f"using {self.model!r} instead. Update LLM_MODEL on the host."
+            )
         self.max_context_tokens = settings.max_context_tokens
         self.temperature = settings.temperature
 
@@ -111,12 +150,20 @@ class RAGService:
         # Step 5: Call LLM (Ollama locally, Groq on the free-tier demo)
         try:
             answer, tokens_used = self._call_llm(user_prompt)
+            logger.info(
+                f"✅ {self.provider}/{self.model} response generated "
+                f"({tokens_used} tokens)"
+            )
         except Exception as e:
             # Never 500 for visitors: extractive answer from retrieved chunks.
-            logger.warning(f"LLM unavailable ({e}); extractive fallback answer")
+            # Log loudly with provider/model: this path returns tokens_used=0
+            # and must never look like a successful LLM answer in the logs.
+            logger.error(
+                f"❌ LLM call failed provider={self.provider} model={self.model}: {e} "
+                f"— serving extractive fallback answer (tokens_used=0)"
+            )
             parts=[f"Based on your documents: {c['content'][:600]} [Source {i+1}]" for i,c in enumerate(context_chunks[:3])]
             answer="\n\n".join(parts); tokens_used=0
-        logger.info(f"✅ {self.provider} response generated ({tokens_used} tokens)")
 
         # Step 6: Extract citations
         citations = self._extract_citations(search_results, context_chunks)
@@ -244,7 +291,13 @@ class RAGService:
                         "top_p": 0.95,
                     },
                 )
-                resp.raise_for_status()
+                if resp.status_code >= 400:
+                    # Include Groq's error body (e.g. model_decommissioned)
+                    # so the cause is visible in host logs; never log the key.
+                    raise RuntimeError(
+                        f"Groq API HTTP {resp.status_code} for model "
+                        f"'{self.model}': {resp.text[:500]}"
+                    )
                 data = resp.json()
             answer = data["choices"][0]["message"]["content"].strip()
             tokens_used = (data.get("usage") or {}).get("total_tokens", 0)
@@ -252,7 +305,7 @@ class RAGService:
         except RuntimeError:
             raise
         except Exception as e:
-            logger.error(f"❌ Groq LLM call failed: {e}")
+            logger.error(f"❌ Groq LLM call failed (model={self.model}): {e}")
             raise RuntimeError(f"LLM generation failed: {e}")
 
     def _extract_citations(

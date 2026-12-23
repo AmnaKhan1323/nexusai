@@ -31,8 +31,11 @@ async def lifespan(app: FastAPI):
     os.makedirs(settings.upload_dir, exist_ok=True)
     logger.info("✅ Database tables created")
     logger.info(f"📂 Upload directory: {settings.upload_dir}")
+    from services.rag_service import resolve_llm_config
+
+    llm_provider, llm_model = resolve_llm_config()
     logger.info(
-        f"🤖 Providers: LLM={settings.llm_provider} ({settings.llm_model}), "
+        f"🤖 Providers: LLM={llm_provider} ({llm_model}), "
         f"embeddings={settings.embedding_provider}"
     )
     if settings.seed_sample_doc:
@@ -81,7 +84,20 @@ async def root():
 
 @app.get("/health", tags=["Health"])
 async def health_check():
-    return {"status": "healthy", "service": "nexusai-backend"}
+    # Report the effective LLM config (after retired-model remapping) so a
+    # stale LLM_MODEL on the host is visible without reading logs. No secrets:
+    # only whether a key is configured, never its value.
+    from services.rag_service import resolve_llm_config
+
+    llm_provider, llm_model = resolve_llm_config()
+    return {
+        "status": "healthy",
+        "service": "nexusai-backend",
+        "llm_provider": llm_provider,
+        "llm_model": llm_model,
+        "llm_configured": bool(settings.groq_api_key) if llm_provider == "groq" else True,
+        "embedding_provider": settings.embedding_provider,
+    }
 
 
 if __name__ == "__main__":

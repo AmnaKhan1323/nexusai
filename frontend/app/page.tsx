@@ -18,7 +18,7 @@ const features = [
     icon: FileSearch,
     title: "Semantic Search",
     description:
-      "Natural language queries across 1,200+ document chunks with 94% answer accuracy powered by vector embeddings.",
+      "Natural language queries over your uploaded documents, powered by vector embeddings and semantic search.",
     color: "from-blue-500 to-cyan-500",
   },
   {
@@ -154,9 +154,9 @@ export default function LandingPage() {
           transition={{ delay: 0.6, duration: 0.6 }}
         >
           {[
-            { value: "94%", label: "Answer Accuracy" },
-            { value: "1,200+", label: "Document Chunks" },
-            { value: "<2s", label: "Response Time" },
+            { value: "PDF + DOCX", label: "Upload Formats" },
+            { value: "[Source N]", label: "Cited Answers" },
+            { value: "Top-5", label: "Retrieved Chunks" },
           ].map((stat) => (
             <div key={stat.label} className="text-center">
               <div className="text-3xl font-bold text-white sm:text-4xl">
@@ -292,7 +292,7 @@ export default function LandingPage() {
           <p>
             Built with ❤️ by{" "}
             <span className="font-medium text-gray-400">Amna Khan</span> —
-            Senior Software Engineer
+            Software Engineer
           </p>
           <p className="mt-2">
             Next.js · FastAPI · Ollama · ChromaDB · PostgreSQL

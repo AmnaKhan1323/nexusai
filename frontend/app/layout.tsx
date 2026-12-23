@@ -18,6 +18,13 @@ export const metadata: Metadata = {
     "NLP",
   ],
   authors: [{ name: "Amna Khan" }],
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/nexusai-logo.svg", type: "image/svg+xml" },
+    ],
+    apple: "/nexusai-logo.svg",
+  },
   metadataBase: new URL("https://nexusai-seven-peach.vercel.app"),
   openGraph: {
     title: "NexusAI — Document Intelligence Platform",

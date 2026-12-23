@@ -144,14 +144,16 @@ class TestRAGService:
 
     @patch("services.rag_service.ollama_client")
     def test_generate_answer_llm_failure(self, mock_ollama):
-        """LLM failure should raise a RuntimeError."""
+        """LLM failure must not 500: extractive fallback, tokens_used=0."""
         self.service.embedding_service.generate_embedding.return_value = [0.1] * 768
         self.service.vector_store.search.return_value = self._make_search_results(count=1)
 
         mock_ollama.chat.side_effect = Exception("Connection refused")
 
-        with pytest.raises(RuntimeError, match="LLM generation failed"):
-            self.service.generate_answer("Test question?")
+        result = self.service.generate_answer("Test question?")
+        assert result["tokens_used"] == 0
+        assert "[Source 1]" in result["answer"]
+        assert len(result["citations"]) == 1
 
     def test_citation_content_truncated(self):
         """Citation content should be truncated to max 500 characters."""

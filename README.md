@@ -4,9 +4,8 @@
 
 ![NexusAI Banner](https://img.shields.io/badge/NexusAI-Document%20Intelligence-7C3AED?style=for-the-badge&logo=meta&logoColor=white)
 ![Build](https://img.shields.io/badge/Build-Passing-brightgreen?style=for-the-badge)
-![Coverage](https://img.shields.io/badge/Coverage-92%25-brightgreen?style=for-the-badge)
 
-**Enterprise-grade AI platform with Retrieval-Augmented Generation (RAG) enabling natural language Q&A over documents with citation-backed answers and 94% accuracy.**
+**Document intelligence platform with Retrieval-Augmented Generation (RAG) enabling natural language Q&A over documents with citation-backed answers.**
 
 **💰 100% FREE — No paid APIs. Runs entirely on your machine.**
 
@@ -29,9 +28,9 @@
 
 ## 🚀 Live Demo
 
-**Live demo:** _URL TBD_ (frontend on Vercel, backend on Render — link will be added once deployed).
+**Live demo:** [https://nexusai-seven-peach.vercel.app](https://nexusai-seven-peach.vercel.app) (frontend on Vercel, backend on Render free tier — first request may cold-start for up to a minute).
 
-The hosted demo runs entirely on free tiers: the Next.js frontend on Vercel, the FastAPI backend on Render, PostgreSQL on Neon, and — since Ollama can't run on a free cloud instance — the LLM/embedding providers are swapped via environment variables (`LLM_PROVIDER=groq`, `EMBEDDING_PROVIDER=gemini`) to Groq's free API for chat and Gemini's free embeddings API. Locally, everything still runs 100% free and offline with Ollama, exactly as described below. A sample document is auto-seeded on demo startup (`SEED_SAMPLE_DOC=true`) so Q&A works immediately; note the free backend sleeps when idle, so the first request may take up to a minute, and uploaded documents reset on restart.
+The hosted demo runs entirely on free tiers: the Next.js frontend on Vercel, the FastAPI backend on Render, PostgreSQL on Neon, and — since Ollama can't run on a free cloud instance — the LLM/embedding providers are swapped via environment variables (`LLM_PROVIDER=groq`, `EMBEDDING_PROVIDER=gemini`) to Groq's free API for chat (`openai/gpt-oss-120b`; retired model ids in old env vars are auto-remapped by the backend) and Gemini's free embeddings API. Locally, everything still runs 100% free and offline with Ollama, exactly as described below. A sample document is auto-seeded on demo startup (`SEED_SAMPLE_DOC=true`) so Q&A works immediately; note the free backend sleeps when idle, so the first request may take up to a minute, and uploaded documents reset on restart.
 
 ## 📸 Screenshots
 
@@ -62,7 +61,7 @@ The hosted demo runs entirely on free tiers: the Next.js frontend on Vercel, the
 
 | Feature | Description |
 |---------|-------------|
-| 🔍 **Semantic Search** | Natural language queries across 1,200+ document chunks with 94% answer accuracy |
+| 🔍 **Semantic Search** | Natural language queries over uploaded document chunks, ranked by vector similarity |
 | 📄 **Multi-format Support** | Upload and process PDF and DOCX files with intelligent text extraction |
 | 🧩 **Smart Chunking** | Recursive text splitting with configurable overlap for optimal context preservation |
 | 📌 **Citation Tracking** | Every answer is backed by source citations with relevance scores |
@@ -83,9 +82,9 @@ Enterprise organizations have thousands of documents (reports, manuals, policies
 
 | Goal | Approach |
 |------|----------|
-| **Accuracy** | RAG with Ollama LLM + ChromaDB vector search achieves 94% answer accuracy |
+| **Grounded answers** | RAG with an LLM + ChromaDB vector search, answers constrained to retrieved context with [Source N] citations |
 | **Scalability** | Stateless backend, ChromaDB handles millions of embeddings, async processing |
-| **Latency** | p95 query response < 5s (embed: 300ms + search: 50ms + LLM: 4s) |
+| **Latency** | Query path is embed → vector search → LLM; free-tier demo cold-starts when the backend has slept |
 | **Reliability** | Async pipeline with retry logic, graceful degradation, error recovery |
 | **Cost** | 100% FREE — Ollama runs locally, ChromaDB persists to disk, no API keys needed |
 
@@ -148,7 +147,7 @@ Enterprise organizations have thousands of documents (reports, manuals, policies
 │   │  │                    RAG Service (Orchestrator)                 │    │   │
 │   │  │                                                              │    │   │
 │   │  │  1. Embed user query (nomic-embed-text via Ollama)            │    │   │
-│   │  │  2. Semantic search in ChromaDB (top-k=5, threshold=0.75)     │    │   │
+│   │  │  2. Semantic search in ChromaDB (top-k=5, threshold=0.3)     │    │   │
 │   │  │  3. Build context window from retrieved chunks (≤3000 tok)   │    │   │
 │   │  │  4. Construct prompt with system instructions + citations    │    │   │
 │   │  │  5. Ollama LLM completion (Llama3, temp=0.1, max_tokens=1500)│    │   │
@@ -245,7 +244,7 @@ User Question: "What were Q3 revenue figures?"
           ▼
 ┌─────────────────────────┐
 │  2. Vector Search       │── Engine: ChromaDB cosine similarity
-│     Latency: ~50ms      │── Parameters: top_k=5, threshold=0.7
+│     Latency: ~50ms      │── Parameters: top_k=5, threshold=0.3
 │                         │── Returns: ranked chunks with scores
 └─────────┬───────────────┘
           │
@@ -404,18 +403,18 @@ curl -X POST http://localhost:8000/api/chat/ask \
 
 ---
 
-## 📊 Performance Metrics
+## 📊 Performance Notes
 
-| Metric | Value |
+No published benchmark or human-eval accuracy figure is claimed for this
+project. What is verifiable in the code and the live demo:
+
+| Item | Detail |
 |--------|-------|
-| Query-to-answer latency (p95) | **< 5 seconds** |
-| Embedding generation | ~300ms per query (local) |
-| Vector search (ChromaDB) | < 50ms for 100K vectors |
-| Document chunks indexed | **1,200+** |
-| Answer accuracy (human eval) | **94%** |
-| Citation precision | **91%** |
-| Max document size | 50MB |
-| Concurrent users supported | 100+ |
+| Retrieval | Top-5 chunks, similarity threshold 0.3 (ChromaDB cosine) |
+| Citations | Every answer carries [Source N] markers plus citation cards with document, chunk and relevance score |
+| Max document size | 50MB locally (`MAX_FILE_SIZE_MB`); 10MB on the free-tier demo |
+| Free-tier demo | Backend sleeps when idle, so the first request can take up to a minute; uploaded documents reset on restart |
+| Chat model (demo) | Groq `openai/gpt-oss-120b`; locally Ollama `llama3` |
 
 ---
 
