@@ -2,6 +2,8 @@
 
 # 🧠 NexusAI — Document Intelligence Platform
 
+**🚀 Live demo:** [https://nexusai-seven-peach.vercel.app](https://nexusai-seven-peach.vercel.app)
+
 ![NexusAI Banner](https://img.shields.io/badge/NexusAI-Document%20Intelligence-7C3AED?style=for-the-badge&logo=meta&logoColor=white)
 ![Build](https://img.shields.io/badge/Build-Passing-brightgreen?style=for-the-badge)
 
