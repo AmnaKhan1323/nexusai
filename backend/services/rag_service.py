@@ -127,8 +127,16 @@ class RAGService:
             score_threshold=score_threshold,
         )
 
+        # Lexical relevance gate: hash-embedding similarity alone lets
+        # unrelated questions through with irrelevant citations. Require at
+        # least one meaningful question word to appear in retrieved chunks.
+        _stop={"what","is","the","a","an","how","does","do","in","of","to","and","or","for","on","with","about","tell","me","explain","please","who","when","where","why","which","are","was","were","it","this","that"}
+        _qw={w.strip("?.!,").lower() for w in question.split()} - _stop
+        _ctx=" ".join((r.get("metadata") or {}).get("content","") for r in search_results).lower()
+        if _qw and not any(w in _ctx for w in _qw if len(w)>2):
+            search_results=[]
         if not search_results:
-            logger.warning("⚠️ No relevant documents found")
+            logger.warning("No relevant documents found")
             return {
                 "answer": (
                     "I couldn't find any relevant information in the uploaded documents "

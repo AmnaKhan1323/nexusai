@@ -4,6 +4,7 @@ Handles RAG-based question answering and chat session management.
 """
 
 import logging
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -53,6 +54,7 @@ async def ask_question(
         content=request.question,
     )
     db.add(user_message)
+    session.updated_at = datetime.utcnow()
     db.commit()
 
     try:
@@ -84,6 +86,7 @@ async def ask_question(
             tokens_used=result.get("tokens_used", 0),
         )
         db.add(assistant_message)
+        session.updated_at = datetime.utcnow()
         db.commit()
 
         logger.info(

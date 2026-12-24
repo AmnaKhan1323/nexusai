@@ -89,8 +89,9 @@ async def upload_document(
         raw_text = processor.extract_text(save_path, ext)
 
         if not raw_text.strip():
-            doc.status = "failed"
-            db.commit()
+            db.delete(doc); db.commit()
+            try: os.remove(save_path)
+            except OSError: pass
             raise HTTPException(status_code=422, detail="Could not extract text from the document.")
 
         chunking_service = ChunkingService(
@@ -147,10 +148,13 @@ async def upload_document(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"❌ Processing failed for {file.filename}: {str(e)}")
-        doc.status = "failed"
-        db.commit()
-        raise HTTPException(status_code=500, detail=f"Document processing failed: {str(e)}")
+        # Corrupt/unreadable uploads are a client error, not a 500; do not
+        # leak internals or leave a failed row/file behind.
+        logger.error(f"Processing failed for {file.filename}: {e}")
+        db.rollback(); db.delete(doc); db.commit()
+        try: os.remove(save_path)
+        except OSError: pass
+        raise HTTPException(status_code=422, detail="Could not read this document. Please upload a valid PDF or DOCX file.")
 
     return DocumentUploadResponse(
         id=doc.id,
