@@ -68,7 +68,8 @@ _LEXICAL_STOP_WORDS = {
     "what", "is", "the", "a", "an", "how", "does", "do", "in", "of", "to",
     "and", "or", "for", "on", "with", "about", "tell", "me", "explain",
     "please", "who", "when", "where", "why", "which", "are", "was", "were",
-    "it", "this", "that",
+    "it", "this", "that", "would", "could", "should", "can", "will",
+    "shall", "may", "might", "must",
 }
 _TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 
@@ -108,6 +109,9 @@ def has_lexical_overlap(question: str, contents: Iterable[str]) -> bool:
 
     Word-boundary/token matching prevents false positives from substrings
     (for example, "mars" inside "smart" or "colony" inside another word).
+    Longer questions need at least two meaningful token matches, so one
+    generic shared word (for example, "work" in both "How would a Mars
+    colony work?" and "How does NexusAI work?") cannot pass the gate alone.
     """
     question_tokens = _meaningful_tokens(question)
     if not question_tokens:
@@ -115,7 +119,8 @@ def has_lexical_overlap(question: str, contents: Iterable[str]) -> bool:
     context_tokens = set()
     for content in contents:
         context_tokens.update(_meaningful_tokens(content))
-    return bool(question_tokens & context_tokens)
+    required_matches = 1 if len(question_tokens) <= 2 else 2
+    return len(question_tokens & context_tokens) >= required_matches
 
 
 SYSTEM_PROMPT = """You are NexusAI, an advanced document intelligence assistant. Your role is to provide accurate, well-structured answers based ONLY on the provided document context.

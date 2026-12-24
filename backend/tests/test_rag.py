@@ -128,7 +128,7 @@ class TestRAGService:
         """'mars' inside 'smart' is not a relevant whole-token match."""
         assert not has_lexical_overlap(
             "How would a Mars colony work?",
-            ["NexusAI provides smart document search and cited answers."],
+            ["How does NexusAI work? It provides smart document search."],
         )
 
     def test_lexical_gate_accepts_whole_token_and_inflection(self):
@@ -141,7 +141,7 @@ class TestRAGService:
         self.service.embedding_service.generate_embedding.return_value = [0.1] * 768
         results = self._make_search_results(count=1)
         results[0]["metadata"]["content"] = (
-            "NexusAI provides smart document search and cited answers."
+            "How does NexusAI work? It provides smart document search."
         )
         self.service.vector_store.search.return_value = results
 
