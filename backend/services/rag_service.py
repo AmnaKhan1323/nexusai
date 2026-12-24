@@ -13,7 +13,8 @@ LLM provider is env-driven (LLM_PROVIDER):
 """
 
 import logging
-from typing import Any, Dict, List
+import re
+from typing import Any, Dict, Iterable, List
 
 import httpx
 import ollama as ollama_client
@@ -62,6 +63,60 @@ def resolve_llm_config(provider=None, model=None):
     if provider == "groq":
         model = RETIRED_GROQ_MODELS.get(model, model)
     return provider, model
+
+_LEXICAL_STOP_WORDS = {
+    "what", "is", "the", "a", "an", "how", "does", "do", "in", "of", "to",
+    "and", "or", "for", "on", "with", "about", "tell", "me", "explain",
+    "please", "who", "when", "where", "why", "which", "are", "was", "were",
+    "it", "this", "that",
+}
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _normalize_token(token: str) -> str:
+    """Light normalization so simple inflections still match as whole tokens.
+
+    This intentionally does not do substring/prefix matching: e.g. the
+    question token "mars" must not match the unrelated context token
+    "smart" merely because one is contained in the other.
+    """
+    token = token.lower()
+    if len(token) > 4 and token.endswith("ies"):
+        token = token[:-3] + "y"
+    elif len(token) > 4 and token.endswith(("ches", "shes", "sses", "xes", "zes")):
+        token = token[:-2]
+    elif len(token) > 3 and token.endswith("s") and not token.endswith(("ss", "us", "is")):
+        token = token[:-1]
+
+    if len(token) > 6 and token.endswith("ing"):
+        token = token[:-3]
+    elif len(token) > 5 and token.endswith("ed"):
+        token = token[:-2]
+    return token
+
+
+def _meaningful_tokens(text: str) -> set:
+    return {
+        _normalize_token(token)
+        for token in _TOKEN_RE.findall(text or "")
+        if len(token) > 2 and token.lower() not in _LEXICAL_STOP_WORDS
+    }
+
+
+def has_lexical_overlap(question: str, contents: Iterable[str]) -> bool:
+    """Return True only when a meaningful question token appears as a token.
+
+    Word-boundary/token matching prevents false positives from substrings
+    (for example, "mars" inside "smart" or "colony" inside another word).
+    """
+    question_tokens = _meaningful_tokens(question)
+    if not question_tokens:
+        return True
+    context_tokens = set()
+    for content in contents:
+        context_tokens.update(_meaningful_tokens(content))
+    return bool(question_tokens & context_tokens)
+
 
 SYSTEM_PROMPT = """You are NexusAI, an advanced document intelligence assistant. Your role is to provide accurate, well-structured answers based ONLY on the provided document context.
 
@@ -129,12 +184,13 @@ class RAGService:
 
         # Lexical relevance gate: hash-embedding similarity alone lets
         # unrelated questions through with irrelevant citations. Require at
-        # least one meaningful question word to appear in retrieved chunks.
-        _stop={"what","is","the","a","an","how","does","do","in","of","to","and","or","for","on","with","about","tell","me","explain","please","who","when","where","why","which","are","was","were","it","this","that"}
-        _qw={w.strip("?.!,").lower() for w in question.split()} - _stop
-        _ctx=" ".join((r.get("metadata") or {}).get("content","") for r in search_results).lower()
-        if _qw and not any(w in _ctx for w in _qw if len(w)>2):
-            search_results=[]
+        # least one meaningful question token to appear as a whole token in
+        # retrieved chunks (never as a substring of an unrelated word).
+        if not has_lexical_overlap(
+            question,
+            ((r.get("metadata") or {}).get("content", "") for r in search_results),
+        ):
+            search_results = []
         if not search_results:
             logger.warning("No relevant documents found")
             return {

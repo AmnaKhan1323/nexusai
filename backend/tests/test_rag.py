@@ -5,7 +5,7 @@ Unit tests for the RAG service, context building, and prompt engineering.
 
 import pytest
 from unittest.mock import MagicMock, patch
-from services.rag_service import RAGService
+from services.rag_service import RAGService, has_lexical_overlap
 
 
 class TestRAGService:
@@ -124,11 +124,41 @@ class TestRAGService:
         assert result["citations"] == []
         assert result["tokens_used"] == 0
 
+    def test_lexical_gate_rejects_substring_only_match(self):
+        """'mars' inside 'smart' is not a relevant whole-token match."""
+        assert not has_lexical_overlap(
+            "How would a Mars colony work?",
+            ["NexusAI provides smart document search and cited answers."],
+        )
+
+    def test_lexical_gate_accepts_whole_token_and_inflection(self):
+        assert has_lexical_overlap(
+            "What documents can NexusAI search?",
+            ["NexusAI searches an uploaded document and returns citations."],
+        )
+
+    def test_generate_answer_irrelevant_substring_gets_no_citations(self):
+        self.service.embedding_service.generate_embedding.return_value = [0.1] * 768
+        results = self._make_search_results(count=1)
+        results[0]["metadata"]["content"] = (
+            "NexusAI provides smart document search and cited answers."
+        )
+        self.service.vector_store.search.return_value = results
+
+        result = self.service.generate_answer("How would a Mars colony work?")
+
+        assert result["citations"] == []
+        assert result["tokens_used"] == 0
+        assert "couldn't find" in result["answer"].lower()
+
     @patch("services.rag_service.ollama_client")
     def test_generate_answer_with_results(self, mock_ollama):
         """Full pipeline should return answer with citations when results are found."""
         self.service.embedding_service.generate_embedding.return_value = [0.1] * 768
-        self.service.vector_store.search.return_value = self._make_search_results(count=2)
+        results = self._make_search_results(count=2)
+        for result in results:
+            result["metadata"]["content"] = "Revenue growth was 23% year over year."
+        self.service.vector_store.search.return_value = results
 
         mock_ollama.chat.return_value = {
             "message": {"content": "The revenue grew by 23% [Source 1]."},
