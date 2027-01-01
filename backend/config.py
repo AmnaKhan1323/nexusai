@@ -76,7 +76,15 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        # Always allow Amna's own hosted frontends (Vercel + GitHub Pages copy).
+        for own in (
+            "https://nexusai-seven-peach.vercel.app",
+            "https://amnakhan1323.github.io",
+        ):
+            if own not in origins:
+                origins.append(own)
+        return origins
 
     class Config:
         env_file = ".env"
